@@ -5,8 +5,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MAX_TILES = 4;
 
 const state = {
-  inputs: [],
-  back: [],
+  all: [],        // все камеры после пробы (с флагом isBack)
+  back: [],       // только задние
   liveStreams: [],
   busy: false,
 };
@@ -32,6 +32,13 @@ function el(tag, props = {}, ...children) {
 function errString(e) { return `${e && e.name ? e.name : 'Error'}: ${e && e.message ? e.message : e}`; }
 function setStatus(text) { $('status-line').textContent = text; }
 
+function facingLabel(f) {
+  const s = String(f || '').toLowerCase();
+  if (s === 'environment' || s === 'back' || s === 'rear') return 'задняя';
+  if (s === 'user' || s === 'front') return 'передняя';
+  return 'неизвестно';
+}
+
 function capZoom(c) {
   const z = c && c.zoom;
   if (!z || z.max === undefined) return 'нет (браузер не управляет)';
@@ -42,7 +49,7 @@ function metaText(s, c, w, h) {
   const L = [];
   L.push(`кадр: ${w}×${h}`);
   if (s.frameRate != null) L.push(`fps: ${s.frameRate}`);
-  if (s.facingMode) L.push(`facing: ${s.facingMode}`);
+  L.push(`направление: ${facingLabel(s.facingMode)}${s.facingMode ? ` (${s.facingMode})` : ''}`);
   L.push(`zoom: ${capZoom(c)}`);
   if (s.zoom != null) L.push(`zoom сейчас: ${s.zoom}`);
   if (c.width && c.width.max != null) L.push(`max: ${c.width.max}×${c.height ? c.height.max : '?'}`);
@@ -79,30 +86,61 @@ async function grabFrame(stream) {
   }
 }
 
-async function probeDevice(deviceId) {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    video: { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-    audio: false,
-  });
+// Открыть камеру и прочитать settings/capabilities + кадр.
+// facingExact — если задано, требуем именно эту сторону (exact) — так отделяем задние от передних.
+async function openProbe(deviceId, facingExact) {
+  const video = { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+  if (facingExact) video.facingMode = { exact: facingExact };
+  const stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
   try {
     const track = stream.getVideoTracks()[0];
     const settings = track.getSettings ? track.getSettings() : {};
     let capabilities = {};
     try { capabilities = track.getCapabilities ? track.getCapabilities() : {}; } catch {}
-    let facing = settings.facingMode;
-    if (!facing && capabilities.facingMode) {
-      facing = Array.isArray(capabilities.facingMode) ? capabilities.facingMode[0] : capabilities.facingMode;
-    }
     const frame = await grabFrame(stream);
-    return { settings, capabilities, facing, width: frame.width, height: frame.height, dataUrl: frame.dataUrl };
+    return { settings, capabilities, frame };
   } finally {
     stream.getTracks().forEach((t) => t.stop());
   }
 }
 
-function isBack(info) {
-  if (info.facing === 'environment') return true;
-  return /back|rear|environment/i.test(info.label || '');
+async function classify(d) {
+  const r = { label: d.label, deviceId: d.deviceId, groupId: d.groupId, isBack: false, facing: null };
+  const lab = String(d.label || '');
+  const looksFront = /front|user|selfie|передн|фронт|frontal|自拍|前置|前面|前摄/i.test(lab);
+  const looksBack = /back|rear|environment|задн|основн|тыльн|задня|главн|后置|后摄|主摄/i.test(lab);
+  try {
+    // Главный признак задней камеры: exact environment обязано совпасть.
+    const info = await openProbe(d.deviceId, 'environment');
+    if (info.settings.facingMode === 'user' || (looksFront && !looksBack)) {
+      // Браузер вернул переднюю, несмотря на exact — не доверяем.
+      r.isBack = false;
+      r.facing = 'user';
+    } else {
+      r.isBack = true;
+      r.facing = info.settings.facingMode || 'environment';
+    }
+    r.settings = info.settings;
+    r.capabilities = info.capabilities;
+    r.frame = info.frame;
+  } catch (e) {
+    if (e.name === 'OverconstrainedError' || e.name === 'ConstraintNotSatisfiedError') {
+      // exact environment не сошлось → это передняя (или без environment). Берём инфу для JSON.
+      try {
+        const info = await openProbe(d.deviceId, null);
+        r.facing = info.settings.facingMode || (looksFront ? 'user' : 'unknown');
+        r.settings = info.settings;
+        r.capabilities = info.capabilities;
+        r.frame = info.frame;
+      } catch (e2) {
+        r.error = errString(e2);
+      }
+    } else {
+      // Занята/иная ошибка: сохраняем, но без кадра.
+      r.error = errString(e);
+    }
+  }
+  return r;
 }
 
 function closeStreams() {
@@ -132,7 +170,12 @@ async function openLive(card, info) {
   const meta = card.querySelector('.meta');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { deviceId: { exact: info.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      video: {
+        deviceId: { exact: info.deviceId },
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+      },
       audio: false,
     });
     state.liveStreams.push(stream);
@@ -150,7 +193,7 @@ async function openLive(card, info) {
     status.textContent = 'live недоступно: ' + errString(e);
     status.classList.add('err');
     const img = card.querySelector('.cam-view img');
-    if (img) img.hidden = !info.dataUrl;
+    if (img) img.hidden = !info.frame || !info.frame.dataUrl;
   }
 }
 
@@ -160,22 +203,21 @@ function renderTiles(list) {
   for (let i = 0; i < MAX_TILES; i++) {
     const info = list[i];
     if (!info) {
-      grid.append(el('div', { class: 'cam-empty', text: `Слот ${i + 1}: нет камеры` }));
+      grid.append(el('div', { class: 'cam-empty', text: `Слот ${i + 1}: нет задней камеры` }));
       continue;
     }
-    const facing = info.facing ? ` · ${info.facing}` : '';
     const view = el('div', { class: 'cam-view' },
       el('video', { autoplay: true, playsinline: true, muted: true }),
-      info.dataUrl ? el('img', { src: info.dataUrl, alt: info.label || 'камера', hidden: true }) : null,
-      el('span', { class: 'tag', text: `#${i + 1}${facing}` }),
+      info.frame && info.frame.dataUrl ? el('img', { src: info.frame.dataUrl, alt: info.label || 'камера', hidden: true }) : null,
+      el('span', { class: 'tag', text: `#${i + 1} · ${facingLabel(info.facing)}` }),
     );
     const status = el('div', { class: 'status', text: info.error ? 'ошибка: ' + info.error : 'подключение…' });
     if (info.error) status.classList.add('err');
     const card = el('div', { class: 'cam-card' },
       view,
       el('div', { class: 'cam-body' },
-        el('div', { class: 'name', text: info.label || `Камера ${i + 1}` }),
-        el('div', { class: 'meta', text: info.error ? '' : metaText(info.settings || {}, info.capabilities || {}, info.width || 0, info.height || 0) }),
+        el('div', { class: 'name', text: info.label || `Задняя камера ${i + 1}` }),
+        el('div', { class: 'meta', text: info.error ? '' : metaText(info.settings || {}, info.capabilities || {}, info.frame ? info.frame.width : 0, info.frame ? info.frame.height : 0) }),
         status,
       ),
     );
@@ -188,31 +230,25 @@ async function scan() {
   if (state.busy) return;
   state.busy = true;
   $('btn-scan').disabled = true;
-  setStatus('Запрашиваю разрешение и сканирую камеры…');
+  setStatus('Запрашиваю разрешение и ищу задние камеры…');
   closeStreams();
   $('grid').textContent = '';
   try {
-    const probe = await navigator.mediaDevices.getUserMedia({ video: true });
-    probe.getTracks().forEach((t) => t.stop());
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    state.inputs = devices.filter((d) => d.kind === 'videoinput');
+    const p = await navigator.mediaDevices.getUserMedia({ video: true });
+    p.getTracks().forEach((t) => t.stop());
+    const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
 
-    const infos = [];
-    for (const d of state.inputs) {
-      try {
-        const info = await probeDevice(d.deviceId);
-        infos.push({ ...d, ...info });
-      } catch (e) {
-        infos.push({ ...d, error: errString(e) });
-      }
-      await sleep(150);
+    const results = [];
+    for (const d of devices) {
+      results.push(await classify(d));
+      await sleep(120);
     }
 
-    const backs = infos.filter(isBack);
-    state.back = backs.length ? backs : infos;
+    state.all = results;
+    state.back = results.filter((r) => r.isBack);
     await sleep(200);
     renderTiles(state.back.slice(0, MAX_TILES));
-    setStatus(`Задних камер: ${backs.length || '(не определено — показаны все)'} · показано до ${MAX_TILES}`);
+    setStatus(`Задних камер: ${state.back.length} из ${results.length} · показано до ${MAX_TILES}`);
   } catch (e) {
     setStatus('Ошибка: ' + errString(e));
   } finally {
@@ -222,14 +258,15 @@ async function scan() {
 }
 
 function downloadJSON() {
-  const data = state.back.map((b) => ({
+  const data = state.all.map((b) => ({
     label: b.label || null,
     deviceId: b.deviceId,
     groupId: b.groupId,
+    isBack: b.isBack,
     facing: b.facing || null,
     capabilities: b.capabilities || null,
     settings: b.settings || null,
-    probeFrame: b.width ? { width: b.width, height: b.height } : null,
+    probeFrame: b.frame ? { width: b.frame.width, height: b.frame.height } : null,
     error: b.error || null,
   }));
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
