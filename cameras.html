@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Camera Lab — back-камеры</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%B7%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+<script src="cameras.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner">
+    <div>
+      <h1>Back-камеры</h1>
+      <p class="sub">4 слота под задние камеры + выгрузка capabilities в JSON</p>
+    </div>
+    <a class="btn ghost small" href="index.html">← В лабораторию</a>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="row wrap">
+      <button id="btn-scan" class="btn primary" type="button">Сканировать back-камеры</button>
+      <button id="btn-download" class="btn" type="button">Скачать JSON (capabilities)</button>
+    </div>
+    <p class="meta" id="status-line">—</p>
+    <p class="hint">
+      Каждый слот открывает отдельную заднюю камеру в 1080p. Если держать несколько камер
+      одновременно телефон не даёт, слот показывает снимок из скана. JSON содержит
+      <code>capabilities</code> и <code>settings</code> каждой камеры.
+    </p>
+  </section>
+
+  <div id="grid" class="camera-grid"></div>
+</main>
+
+<footer>
+  <p>Camera Lab · всё считается локально в браузере, ничего не уходит на сервер.</p>
+</footer>
+
+</body>
+</html>
