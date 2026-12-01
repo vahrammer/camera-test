@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Camera Lab — чистый тест</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%B7%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="minimal-wrap">
+  <video id="video" autoplay playsinline muted></video>
+  <div class="minimal-panel">
+    <strong>Чистый тест</strong> — <code>getUserMedia({video:true})</code>, без CSS-кропа
+    (видео растянуто <code>object-fit: contain</code> на весь экран).
+    <pre id="info">нет потока</pre>
+    <div class="row wrap">
+      <button id="btn-toggle" class="btn small" type="button">Переключить contain/cover</button>
+      <a class="btn small" href="index.html">← В лабораторию</a>
+    </div>
+  </div>
+</div>
+<script src="minimal.js" defer></script>
+</body>
+</html>

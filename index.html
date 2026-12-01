@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Camera Lab — зум, камеры, MediaStream</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%B7%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner">
+    <div>
+      <h1>Camera Lab</h1>
+      <p class="sub">Проверка камер, MediaStream-ов и «зума, который нельзя уменьшить»</p>
+    </div>
+    <a class="btn ghost small" href="minimal.html">Чистый тест →</a>
+  </div>
+</header>
+
+<main>
+
+  <div id="error" class="banner error" hidden>
+    <strong id="error-title">Ошибка</strong>
+    <p id="error-text"></p>
+    <p id="error-hint" class="muted"></p>
+  </div>
+
+  <div id="insecure" class="banner warn" hidden>
+    <strong>Нет secure context.</strong>
+    Камера доступна только по <b>HTTPS</b> или на <code>localhost</code>/<code>127.0.0.1</code>.
+    Открой эту страницу по https (например, на GitHub Pages) или через localhost.
+  </div>
+
+  <section class="card" id="step-1">
+    <h2><span class="num">1</span> Доступ и список камер</h2>
+    <p class="muted">
+      Сначала браузер должен выдать разрешение — только после этого видны названия камер
+      и настоящие <code>deviceId</code>.
+    </p>
+    <div class="row wrap">
+      <button id="btn-enable" class="btn primary" type="button">Разрешить камеру</button>
+      <button id="btn-refresh" class="btn" type="button">Обновить список</button>
+      <button id="btn-stop" class="btn danger" type="button" disabled>Остановить поток</button>
+    </div>
+    <p class="meta">
+      <span id="perm-status">Разрешение: ?</span> · <span id="device-count">камер: ?</span> ·
+      <span id="status-line">поток не открыт</span>
+    </p>
+    <div id="device-list" class="device-list"></div>
+  </section>
+
+  <section class="card" id="step-2">
+    <h2><span class="num">2</span> Пресеты ограничений</h2>
+    <p class="muted">
+      Один и тот же сенсор на разных ограничениях может отдавать разный угол обзора:
+      низкое разрешение часто означает <b>кроп</b> (цифровой зум), а не «широкий кадр».
+      Жми пресеты по очереди и смотри, что происходит с картинкой.
+    </p>
+    <div class="row wrap">
+      <label class="field">
+        <span>Камера</span>
+        <select id="device-select"></select>
+      </label>
+      <button id="btn-snapshot" class="btn" type="button" disabled>Снять кадр</button>
+    </div>
+    <div id="presets" class="chips"></div>
+    <p class="hint">
+      <b>Как ловить проблему:</b> наведи телефон на комнату так, чтобы в кадр попали края стола/двери.
+      Переключай пресеты и следи, меняется ли угол обзора. Потом жми «Снять кадр» на каждом —
+      снимки сложатся в галерею для сравнения.
+    </p>
+  </section>
+
+  <section class="card" id="step-3">
+    <h2><span class="num">3</span> Что реально отдаёт камера</h2>
+    <div class="preview-wrap">
+      <video id="preview" autoplay playsinline muted></video>
+      <div id="preview-badge" class="badge">нет потока</div>
+    </div>
+
+    <div id="zoom-warning" class="banner warn small" hidden></div>
+
+    <div class="zoom" id="zoom-panel">
+      <div class="zoom-head">
+        <h3>Zoom</h3>
+        <output id="zoom-value">—</output>
+      </div>
+      <input id="zoom-range" type="range" min="1" max="1" step="0.1" value="1" disabled>
+      <div class="row wrap">
+        <button id="zoom-reset" class="btn small" type="button" disabled>Сбросить на минимум</button>
+        <span id="zoom-note" class="meta"></span>
+      </div>
+      <p class="hint">
+        Если ползунок есть, но картинка не расширяется на минимуме — зум сидит
+        <b>до браузера</b>: в HAL камеры, в выбранном объективе или в CSS-кропе.
+        Тогда смотри пункт 4 и скан камер.
+      </p>
+    </div>
+
+    <div class="tables">
+      <div>
+        <h3>Track.getSettings()</h3>
+        <table class="kv"><tbody id="settings-body"></tbody></table>
+      </div>
+      <div>
+        <h3>Track.getCapabilities()</h3>
+        <table class="kv"><tbody id="caps-body"></tbody></table>
+      </div>
+    </div>
+    <details class="details">
+      <summary>Track.getConstraints() — что браузер применил</summary>
+      <pre id="constraints-pre">—</pre>
+    </details>
+  </section>
+
+  <section class="card" id="step-4">
+    <h2><span class="num">4</span> CSS-кроп: тот же поток, разные контейнеры</h2>
+    <p class="muted">
+      Самая частая причина «зума» — <code>object-fit: cover</code> в узком/квадратном контейнере.
+      Поток один и тот же, меняется только CSS. Сравни:
+    </p>
+    <div class="tiles">
+      <figure>
+        <div class="tile fit-contain"><video class="tile-video" id="tile-contain" autoplay playsinline muted></video></div>
+        <figcaption><b>contain</b> · 16:9 — весь кадр, без кропа</figcaption>
+      </figure>
+      <figure>
+        <div class="tile square"><video class="tile-video" id="tile-cover-square" autoplay playsinline muted></video></div>
+        <figcaption><b>cover</b> · 1:1 — срезает бока (≈1.8×)</figcaption>
+      </figure>
+      <figure>
+        <div class="tile portrait"><video class="tile-video" id="tile-cover-portrait" autoplay playsinline muted></video></div>
+        <figcaption><b>cover</b> · 9:16 — срезает ещё сильнее (≈3.2×)</figcaption>
+      </figure>
+    </div>
+    <p class="hint">
+      Если «в приложении всё приближено», а тут <b>contain</b> показывает широко —
+      виноват CSS/layout приложения, а не камера.
+    </p>
+  </section>
+
+  <section class="card" id="step-5">
+    <h2><span class="num">5</span> Скан всех камер</h2>
+    <p class="muted">
+      По очереди открывает каждую камеру (<code>deviceId: exact</code>) в 1080p, снимает кадр
+      и записывает её настройки и возможности. Так видно, какая камера «широкая», какая — телевик,
+      и какая стоит по умолчанию.
+    </p>
+    <div class="row wrap">
+      <button id="btn-scan" class="btn primary" type="button">Просканировать все камеры</button>
+      <button id="btn-cancel-scan" class="btn ghost" type="button" hidden>Отменить</button>
+      <span id="scan-status" class="meta"></span>
+    </div>
+    <div id="scan-results" class="scan-results"></div>
+  </section>
+
+  <section class="card" id="step-6">
+    <h2><span class="num">6</span> Снимки и отчёт</h2>
+    <div class="row wrap">
+      <button id="btn-report-json" class="btn primary" type="button">Скачать JSON-отчёт</button>
+      <button id="btn-report-text" class="btn" type="button">Скопировать текст</button>
+      <button id="btn-clear-gallery" class="btn ghost" type="button">Очистить снимки</button>
+    </div>
+    <p class="muted small">
+      В JSON попадут устройства, настройки, возможности, снимки и результаты скана.
+      Текстовый отчёт удобно вставить в чат.
+    </p>
+    <div id="gallery" class="gallery"></div>
+  </section>
+
+  <section class="card" id="step-7">
+    <h2>Окружение</h2>
+    <table class="kv">
+      <tbody>
+        <tr><th>User-Agent</th><td id="ua">—</td></tr>
+        <tr><th>Secure context</th><td id="secure">—</td></tr>
+        <tr><th>Поддержка API</th><td id="apis">—</td></tr>
+      </tbody>
+    </table>
+    <details class="details">
+      <summary>Журнал событий</summary>
+      <pre id="log"></pre>
+    </details>
+    <p class="hint">
+      Подсказка: на iPhone камера работает и в Safari, и в Chrome (оба на WebKit),
+      но список камер там короче — iOS отдаёт обычно одну заднюю и одну переднюю.
+    </p>
+  </section>
+
+</main>
+
+<footer>
+  <p>Camera Lab · статичная страница, ничего не уходит на сервер. Всё считается локально в браузере.</p>
+</footer>
+
+<noscript><p class="banner error">Нужен JavaScript.</p></noscript>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Node / build artefacts
+node_modules/
+
+# OS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
