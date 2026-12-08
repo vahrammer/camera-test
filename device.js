@@ -273,6 +273,27 @@ function downloadJSON() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+// Только блоки 1 (окно), 2 (screen/ориентация), 3 (navigator).
+function buildTopPayload() {
+  const live = readLive();
+  const pick = (keys) => Object.fromEntries(keys.map(([k]) => [k, live[k]]));
+  return {
+    generatedAt: new Date().toISOString(),
+    window: pick(LIVE_KEYS),
+    screen: pick(SCREEN_KEYS),
+    navigator: readNavigator(),
+  };
+}
+
+function exportTopJSON() {
+  const blob = new Blob([JSON.stringify(buildTopPayload(), null, 2)], { type: 'application/json' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: `device-top-${Date.now()}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
 function init() {
   renderNavigator();
   renderUA();
@@ -280,6 +301,9 @@ function init() {
 
   $('btn-clear-log').addEventListener('click', () => { LOG.length = 0; renderLog(); });
   $('btn-download').addEventListener('click', downloadJSON);
+  $('btn-export-top').addEventListener('click', exportTopJSON);
+
+  window.deviceInfo = { buildTopPayload, exportTopJSON, readLive, readNavigator };
 
   window.addEventListener('resize', scheduleUpdate);
   window.addEventListener('orientationchange', scheduleUpdate);
