@@ -257,6 +257,23 @@ function scheduleUpdate() {
   updateTimer = setTimeout(update, 80);
 }
 
+function triggerDownload(filename, json) {
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.rel = 'noopener';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  // Не удаляем сразу: синхронное удаление на части мобильных браузеров отменяет загрузку.
+  setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 1000);
+}
+
 function downloadJSON() {
   const payload = {
     generatedAt: new Date().toISOString(),
@@ -265,12 +282,7 @@ function downloadJSON() {
     userAgent: navigator.userAgent,
     log: LOG,
   };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-  const a = el('a', { href: URL.createObjectURL(blob), download: `device-info-${Date.now()}.json` });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  triggerDownload(`device-info-${Date.now()}.json`, JSON.stringify(payload, null, 2));
 }
 
 // Только блоки 1 (окно), 2 (screen/ориентация), 3 (navigator).
@@ -286,12 +298,13 @@ function buildTopPayload() {
 }
 
 function exportTopJSON() {
-  const blob = new Blob([JSON.stringify(buildTopPayload(), null, 2)], { type: 'application/json' });
-  const a = el('a', { href: URL.createObjectURL(blob), download: `device-top-${Date.now()}.json` });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  triggerDownload(`device-top-${Date.now()}.json`, JSON.stringify(buildTopPayload(), null, 2));
+  const btn = $('btn-export-top');
+  if (btn) {
+    const prev = btn.textContent;
+    btn.textContent = 'Готово ✓';
+    setTimeout(() => { btn.textContent = prev; }, 1500);
+  }
 }
 
 function init() {
