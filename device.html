@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Camera Lab — device / viewport</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%B1%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+<script src="device.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner">
+    <div>
+      <h1>Device / Viewport</h1>
+      <p class="sub">navigator, размеры окна, screen, ориентация — с журналом изменений</p>
+    </div>
+    <a class="btn ghost small" href="index.html">← В лабораторию</a>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2><span class="num">1</span> Живые размеры окна</h2>
+    <div id="live-grid" class="live-grid"></div>
+    <p class="meta">Пересчитывается на <code>resize</code> / <code>orientationchange</code> / <code>visualViewport</code> resize.</p>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">2</span> Screen &amp; ориентация</h2>
+    <div id="screen-grid" class="live-grid"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">3</span> navigator</h2>
+    <table class="kv"><tbody id="nav-body"></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">4</span> User-Agent &amp; Client Hints</h2>
+    <p class="muted small">Полная строка UA:</p>
+    <pre id="ua-pre">—</pre>
+    <p class="muted small" style="margin-top:10px">navigator.userAgentData (в т.ч. high-entropy: model, platform, architecture):</p>
+    <pre id="uadata-pre">—</pre>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">5</span> Журнал изменений</h2>
+    <div class="row wrap">
+      <button id="btn-clear-log" class="btn small" type="button">Очистить журнал</button>
+      <button id="btn-download" class="btn small" type="button">Скачать JSON</button>
+    </div>
+    <pre id="log" class="log"></pre>
+  </section>
+</main>
+
+<footer>
+  <p>Camera Lab · всё считается локально в браузере, ничего не уходит на сервер.</p>
+</footer>
+
+</body>
+</html>

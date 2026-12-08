@@ -14,6 +14,8 @@
   без какого-либо кропа. Если здесь широко, а в приложении узко — дело в приложении, не в камере.
 - `cameras.html` — 4 слота под задние камеры (живое видео, где возможно) + кнопка скачивания JSON
   с `capabilities` и `settings` каждой камеры.
+- `device.html` — без камеры: `navigator.*`, `userAgent`/Client Hints, `window.innerWidth/Height`,
+  `screen.*`, ориентация и `visualViewport`, с журналом изменений на `resize` (удобно для раскладушек).
 
 ## Деплой на GitHub Pages
 
